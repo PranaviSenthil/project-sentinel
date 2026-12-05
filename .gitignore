@@ -1,0 +1,30 @@
+# Virtual environment
+.venv/
+venv/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Logs & generated evaluation outputs
+logs/
+*.log
+eval_reports/
+.coverage
+htmlcov/
+
+# IDE
+.vscode/
+.idea/
+.env
