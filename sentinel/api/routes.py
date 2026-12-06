@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+
+from sentinel.auth.security import verify_supabase_token
 
 from sentinel.orchestration.orchestrator import IncidentOrchestrator
 from sentinel.providers.adaption_labs_future import AdaptionLabsCapabilityMap
@@ -142,11 +144,50 @@ async def analyze_incident(
     tags=["Incidents"],
 )
 async def list_incidents(
+    request: Request,
     limit: int = 50,
+    include_simulated: bool = True,
+    include_controlled_tests: bool = True,
+    origin: Optional[str] = None,
+    authorization: Optional[str] = Header(default=None),
+    x_workspace_id: Optional[str] = Header(default=None),
     repository: IncidentRepository = Depends(get_repository),
 ) -> list[IncidentSummaryItem]:
-    """List analyzed incidents stored in the repository (newest first)."""
-    records = await repository.list_all(limit=max(1, min(limit, 500)))
+    """List analyzed incidents stored in the repository (workspace-scoped when authenticated)."""
+    workspace_id: Optional[str] = None
+    store = getattr(request.app.state, "platform_store", None)
+    auth_override = getattr(request.app.state, "auth_verifier_override", None)
+    if authorization or auth_override is not None:
+        if authorization:
+            user = await verify_supabase_token(request, authorization, x_workspace_id)
+            workspace_id = user.workspace_id
+        elif store is not None and store.durable_postgres_enabled:
+            await verify_supabase_token(request, authorization, x_workspace_id)
+    elif store is not None and store.durable_postgres_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"error_code": "AUTHENTICATION_REQUIRED", "message": "Valid Bearer access token required."},
+        )
+
+    records = await repository.list_all(
+        limit=max(1, min(limit, 500)),
+        workspace_id=workspace_id,
+        include_simulated=include_simulated,
+        include_controlled_tests=include_controlled_tests,
+    )
+    if origin:
+        org = origin.strip().upper()
+        if org == "LIVE_OPERATIONAL":
+            records = [r for r in records if not r.simulated_telemetry and not r.is_controlled_test]
+        elif org == "CONTROLLED_TEST":
+            records = [r for r in records if r.is_controlled_test]
+        elif org == "SIMULATION":
+            records = [r for r in records if r.simulated_telemetry]
+    meta_map = (
+        await store.get_incident_meta_map(workspace_id)
+        if store is not None
+        else {}
+    )
     return [
         IncidentSummaryItem(
             incident_id=r.incident_id,
@@ -164,8 +205,14 @@ async def list_incidents(
                 r.risk_policy.overall_decision if r.risk_policy else None
             ),
             pipeline_status=r.pipeline_status,
+            lifecycle_status=meta_map.get(r.incident_id, {}).get("lifecycle_status"),
             inference_mode=r.inference_mode,
             simulated_telemetry=r.simulated_telemetry,
+            is_controlled_test=bool(
+                r.is_controlled_test or meta_map.get(r.incident_id, {}).get("is_controlled_test", False)
+            ),
+            trigger_run_id=r.trigger_run_id or meta_map.get(r.incident_id, {}).get("trigger_run_id"),
+            test_correlation_id=r.test_correlation_id or meta_map.get(r.incident_id, {}).get("test_correlation_id"),
         )
         for r in records
     ]

@@ -1,0 +1,47 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SentinelControlledFaultInjectionCommand",
+      "Effect": "Allow",
+      "Action": "ssm:SendCommand",
+      "Resource": [
+        "arn:aws:ssm:ap-south-1:005216808267:document/SentinelControlledFaultInjection",
+        "arn:aws:ec2:ap-south-1:005216808267:instance/i-075d06945aa099fba"
+      ]
+    },
+    {
+      "Sid": "SentinelFaultInjectionInvocationReadback",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:GetCommandInvocation",
+        "ssm:ListCommandInvocations"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "SentinelFaultInjectionDenyRecoveryAndShell",
+      "Effect": "Deny",
+      "Action": "ssm:SendCommand",
+      "Resource": [
+        "arn:aws:ssm:ap-south-1:005216808267:document/SentinelRestrictedDockerRecovery",
+        "arn:aws:ssm:*:*:document/AWS-RunShellScript"
+      ]
+    },
+    {
+      "Sid": "SentinelFaultInjectionDenyDocumentModification",
+      "Effect": "Deny",
+      "Action": [
+        "ssm:CreateDocument",
+        "ssm:UpdateDocument",
+        "ssm:UpdateDocumentDefaultVersion",
+        "ssm:DeleteDocument"
+      ],
+      "Resource": [
+        "arn:aws:ssm:ap-south-1:005216808267:document/SentinelControlledFaultInjection",
+        "arn:aws:ssm:ap-south-1:005216808267:document/SentinelRestrictedDockerRecovery",
+        "arn:aws:ssm:ap-south-1:005216808267:document/SentinelReadOnlyDiagnostics"
+      ]
+    }
+  ]
+}

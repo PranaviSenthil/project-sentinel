@@ -1,0 +1,20 @@
+services:
+  sentinel-backend:
+    build:
+      context: .
+      dockerfile: deployment/Dockerfile.backend
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  sentinel-frontend:
+    build:
+      context: .
+      dockerfile: deployment/Dockerfile.frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - sentinel-backend
+    restart: unless-stopped

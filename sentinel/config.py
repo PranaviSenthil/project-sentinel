@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Optional
 from dotenv import load_dotenv
 
-# Load .env if present without overriding already-set shell environment variables.
-load_dotenv(override=False)
+# Load workspace .env if present without overriding already-set shell environment variables.
+_ENV_PATH = Path(__file__).resolve().parents[1] / ".env"
+load_dotenv(_ENV_PATH, override=False)
 
 VALID_REASONING_EFFORTS = frozenset(
     {"none", "minimal", "low", "medium", "high", "xhigh", "max"}
@@ -43,14 +45,14 @@ class PolicyLimitsConfig:
 class AgentInferenceConfig:
     """Per-agent model and reasoning-effort settings for Adaption inference."""
 
-    detector_model: Optional[str] = None
-    hypothesis_model: Optional[str] = None
-    validator_model: Optional[str] = None
-    planner_model: Optional[str] = None
-    detector_reasoning_effort: str = "low"
-    hypothesis_reasoning_effort: str = "medium"
-    validator_reasoning_effort: str = "low"
-    planner_reasoning_effort: str = "low"
+    detector_model: Optional[str] = "qwen3.8-27b"
+    hypothesis_model: Optional[str] = "qwen3.8-27b"
+    validator_model: Optional[str] = "qwen3.8-27b"
+    planner_model: Optional[str] = "qwen3.8-27b"
+    detector_reasoning_effort: str = "none"
+    hypothesis_reasoning_effort: str = "none"
+    validator_reasoning_effort: str = "none"
+    planner_reasoning_effort: str = "none"
     use_chat_completions: bool = True
     enforce_json_object_format: bool = True
 
@@ -87,6 +89,8 @@ class SentinelSettings:
     request_timeout_seconds: float = 90.0
     max_retries: int = 2
     log_level: str = "INFO"
+    aws_client_profile: str = "sentinel-client"
+    aws_client_region: str = "ap-south-1"
     thresholds: ThresholdConfig = field(default_factory=ThresholdConfig)
     policy_limits: PolicyLimitsConfig = field(default_factory=PolicyLimitsConfig)
     agent_inference: AgentInferenceConfig = field(default_factory=AgentInferenceConfig)
@@ -155,14 +159,14 @@ def load_settings() -> SentinelSettings:
     )
 
     agent_inference = AgentInferenceConfig(
-        detector_model=_str_opt_env("SENTINEL_DETECTOR_MODEL"),
-        hypothesis_model=_str_opt_env("SENTINEL_HYPOTHESIS_MODEL"),
-        validator_model=_str_opt_env("SENTINEL_VALIDATOR_MODEL"),
-        planner_model=_str_opt_env("SENTINEL_PLANNER_MODEL"),
-        detector_reasoning_effort=_effort_env("SENTINEL_DETECTOR_REASONING_EFFORT", "low"),
-        hypothesis_reasoning_effort=_effort_env("SENTINEL_HYPOTHESIS_REASONING_EFFORT", "medium"),
-        validator_reasoning_effort=_effort_env("SENTINEL_VALIDATOR_REASONING_EFFORT", "low"),
-        planner_reasoning_effort=_effort_env("SENTINEL_PLANNER_REASONING_EFFORT", "low"),
+        detector_model=_str_opt_env("SENTINEL_DETECTOR_MODEL") or "qwen3.8-27b",
+        hypothesis_model=_str_opt_env("SENTINEL_HYPOTHESIS_MODEL") or "qwen3.8-27b",
+        validator_model=_str_opt_env("SENTINEL_VALIDATOR_MODEL") or "qwen3.8-27b",
+        planner_model=_str_opt_env("SENTINEL_PLANNER_MODEL") or "qwen3.8-27b",
+        detector_reasoning_effort=_effort_env("SENTINEL_DETECTOR_REASONING_EFFORT", "none"),
+        hypothesis_reasoning_effort=_effort_env("SENTINEL_HYPOTHESIS_REASONING_EFFORT", "none"),
+        validator_reasoning_effort=_effort_env("SENTINEL_VALIDATOR_REASONING_EFFORT", "none"),
+        planner_reasoning_effort=_effort_env("SENTINEL_PLANNER_REASONING_EFFORT", "none"),
         use_chat_completions=_bool_env("SENTINEL_USE_CHAT_COMPLETIONS", True),
         enforce_json_object_format=_bool_env("SENTINEL_ENFORCE_JSON_OBJECT", True),
     )
@@ -174,6 +178,8 @@ def load_settings() -> SentinelSettings:
         request_timeout_seconds=_float_env("SENTINEL_REQUEST_TIMEOUT_SECONDS", 90.0),
         max_retries=_int_env("SENTINEL_MAX_RETRIES", 2),
         log_level=os.getenv("SENTINEL_LOG_LEVEL", "INFO").strip().upper() or "INFO",
+        aws_client_profile=os.getenv("SENTINEL_AWS_PROFILE", "sentinel-client").strip() or "sentinel-client",
+        aws_client_region=os.getenv("SENTINEL_AWS_REGION", "ap-south-1").strip() or "ap-south-1",
         thresholds=thresholds,
         agent_inference=agent_inference,
     )

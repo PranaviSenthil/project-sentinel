@@ -1,0 +1,59 @@
+{
+  "schemaVersion": "2.2",
+  "description": "SENTINEL strictly isolated controlled fault injection document. Permits ONLY stopping the labeled disposable validation container 'sentinel-validation-worker'. All production containers and arbitrary shell commands are prohibited.",
+  "parameters": {
+    "ContainerName": {
+      "type": "String",
+      "default": "sentinel-validation-worker",
+      "description": "Approved disposable Docker validation worker container name.",
+      "allowedPattern": "^sentinel-validation-worker$"
+    },
+    "FaultAction": {
+      "type": "String",
+      "default": "stop",
+      "description": "Predefined controlled fault operation only.",
+      "allowedValues": [
+        "stop"
+      ]
+    }
+  },
+  "mainSteps": [
+    {
+      "action": "aws:runShellScript",
+      "name": "ControlledDisposableWorkerStop",
+      "inputs": {
+        "timeoutSeconds": "30",
+        "runCommand": [
+          "#!/usr/bin/env bash",
+          "set -euo pipefail",
+          "TARGET=\"{{ ContainerName }}\"",
+          "OP=\"{{ FaultAction }}\"",
+          "if [ \"$TARGET\" != \"sentinel-validation-worker\" ]; then",
+          "  echo \"BLOCKED: Container '$TARGET' is not approved for controlled fault injection.\" >&2",
+          "  exit 42",
+          "fi",
+          "if [ \"$OP\" != \"stop\" ]; then",
+          "  echo \"BLOCKED: Unsupported fault injection action '$OP'.\" >&2",
+          "  exit 44",
+          "fi",
+          "if ! docker inspect \"$TARGET\" >/dev/null 2>&1; then",
+          "  echo \"NOT_FOUND: Container '$TARGET' does not exist on host.\" >&2",
+          "  exit 43",
+          "fi",
+          "LABEL_VAL=\"$(docker inspect --format '{{ index .Config.Labels \"sentinel.validation\" }}' \"$TARGET\" 2>/dev/null || true)\"",
+          "if [ \"$LABEL_VAL\" != \"true\" ]; then",
+          "  echo \"BLOCKED: Container '$TARGET' lacks required validation label sentinel.validation=true.\" >&2",
+          "  exit 45",
+          "fi",
+          "ROLE_VAL=\"$(docker inspect --format '{{ index .Config.Labels \"sentinel.role\" }}' \"$TARGET\" 2>/dev/null || true)\"",
+          "if [ \"$ROLE_VAL\" != \"validation-worker\" ]; then",
+          "  echo \"BLOCKED: Container '$TARGET' lacks required label sentinel.role=validation-worker.\" >&2",
+          "  exit 46",
+          "fi",
+          "docker stop --time 5 \"$TARGET\"",
+          "docker inspect --format 'container={{.Name}} status={{.State.Status}} running={{.State.Running}} exit_code={{.State.ExitCode}}' \"$TARGET\""
+        ]
+      }
+    }
+  ]
+}

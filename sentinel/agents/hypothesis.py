@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import json
 
-from sentinel.agents.base import AgentExecutionOutcome, BaseSentinelAgent
+from sentinel.agents.base import (
+    AgentExecutionOutcome,
+    BaseSentinelAgent,
+    compact_dependency_context,
+)
 from sentinel.providers.base import IntelligenceProvider
 from sentinel.schemas.agents import DetectorOutput, HypothesisOutput
 from sentinel.schemas.taxonomy import AgentName
@@ -54,7 +58,8 @@ Return ONLY valid JSON matching:
 
 Rules:
 - Cite ONLY exact keys from `evidence_index`. NEVER fabricate evidence.
-- NEVER infer historical CPU, memory, or DB trends when `historical_data_available` is false.
+- For `hyp-1` (`rank=1`), state ONLY the directly evidenced technical cause proven by `evidence_index` (e.g., PostgreSQL connection pool saturated at 99% with FATAL too many connections; Canary v2.18.0 failed with KeyError; Worker stopped after unhandled SIGTERM). Do NOT insert unverified deeper speculation into `hyp-1.root_cause_statement`; put unverified deeper theories in `inferred_explanations` or `hyp-2`.
+- NEVER infer historical CPU, memory, or DB trends when `historical_data_available` is false; when historical observations/incidents are provided, treat similarity as supporting context rather than proof of the current root cause.
 - `model_confidence_estimate` is an uncalibrated estimate (0.0-1.0); `confidence_is_calibrated` MUST be `false`."""
 
         payload = {
@@ -72,8 +77,8 @@ Rules:
                 "supporting_evidence_ids": detector_output.supporting_evidence_ids,
             },
         }
-        if dependency_context.get("edge_count", 0) > 0:
-            payload["dependency_context"] = dependency_context
+        if dependency_context.get("edge_count", 0) > 0 or dependency_context.get("historical_intelligence"):
+            payload["dependency_context"] = compact_dependency_context(dependency_context)
 
         return await self._invoke_structured(
             instructions=instructions,

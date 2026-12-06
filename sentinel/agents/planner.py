@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from sentinel.agents.base import AgentExecutionOutcome, BaseSentinelAgent
+from sentinel.agents.base import (
+    AgentExecutionOutcome,
+    BaseSentinelAgent,
+    compact_dependency_context,
+)
 from sentinel.providers.base import IntelligenceProvider
 from sentinel.schemas.agents import (
     DetectorOutput,
@@ -83,9 +87,9 @@ Return ONLY valid JSON matching:
 
 Rules:
 - Use ONLY listed `action_id` values; NEVER output shell commands.
-- Always include diagnostic evidence capture BEFORE any mutating action.
+- Always include diagnostic evidence capture (`diagnostic_evidence_before_action` and/or a `COLLECT_DIAGNOSTICS` action) BEFORE any mutating action.
 - If `validator_summary.fabricated_evidence_detected` is true, `validation_status` is `REJECTED`, or `remediation_justified` is false: MUST set `diagnostic_only: true` and propose ONLY read-only diagnostics or `ESCALATE_TO_HUMAN`.
-- If `incident_confirmed` and `incident_classification_supported` and `remediation_justified` are all true (even if `root_cause_confirmed` is false), you may propose diagnostic preservation plus a safe, reversible recovery action (e.g., `RESTART_DOCKER_CONTAINER`)."""
+- Conversely, if `incident_confirmed` is true AND `remediation_justified` is true AND `fabricated_evidence_detected` is false (even when `validation_status` is `PROBABLE` or `root_cause_confirmed` is false): set `diagnostic_only: false` and ALWAYS propose the appropriate bounded/reversible recovery `action_id` (e.g., `SCALE_ECS_SERVICE`, `SCALE_QUEUE_CONSUMERS`, `RESTART_DOCKER_CONTAINER`, `RESTART_BACKGROUND_WORKER`, `ROLLBACK_DEPLOYMENT`, `DRAIN_AND_RECYCLE_DB_POOL`, `CLEAR_DISK_TEMP_FILES`, `REBOOT_EC2_INSTANCE`, `SCALE_EC2_AUTOSCALING`) after diagnostic capture! For `SCALE_*` actions, set `requested_scale_delta: 1`."""
 
         primary_hyp = next(
             (
@@ -122,9 +126,9 @@ Rules:
             },
         }
         if dependency_context.get("edge_count", 0) > 0:
-            payload["downstream_dependencies"] = dependency_context.get(
-                "downstream_dependencies", []
-            )
+            payload["downstream_dependencies"] = compact_dependency_context(
+                dependency_context
+            ).get("downstream_dependencies", [])
 
         outcome = await self._invoke_structured(
             instructions=instructions,

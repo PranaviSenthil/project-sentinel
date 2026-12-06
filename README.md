@@ -1,97 +1,88 @@
-# PROJECT SENTINEL — Core Multi-Agent Intelligence Engine (Phase 2)
+# PROJECT SENTINEL — Autonomous Cloud Operations & Self-Healing Platform
 
-PROJECT SENTINEL is a universal, domain-agnostic, evidence-grounded autonomous cloud operations and self-healing intelligence engine built for **TRIVORA 2026**, powered by **Adaption Labs**.
+**Tagline:** *Observe. Understand. Recover. Evolve.*  
+**Core Principle:** *Autonomous where safe. Human-controlled where necessary.*
 
-> **Phase 2 Scope Note:** All telemetry fixtures in `sentinel/scenarios/` are explicitly marked `simulated=True` and do not represent live AWS or production infrastructure. No infrastructure recovery commands are executed in Phase 2 (`execution_performed=False` is enforced deterministically).
+Built for **TRIVORA 2026 (AI × Cloud)** powered by **Adaption Labs**, **Supabase (PostgreSQL + Auth + RLS)**, **FastAPI**, **AWS (Boto3)**, **Docker SDK**, **psutil**, and a **React + TypeScript + Tailwind CSS** light-theme Enterprise Command Center.
+
+---
 
 ## Architecture
 
+```text
+Connected Applications & Infrastructure (AWS EC2/CloudWatch/ECS/SQS, Docker, HTTP, PostgreSQL, Host psutil, Prometheus)
+   │
+   ▼
+Universal Integration Layer (22 categories, SSRF guard, PII/secret redaction)
+   │
+   ▼
+Continuous Monitoring Engine (Polling, deduplication, cooldowns, freshness tracking)
+   │
+   ▼
+Adaption Multi-Agent Intelligence (Detector → Hypothesis → Validator → Planner)
+   │   ├── glm-5.3-flash (Detector & Planner, low reasoning_effort)
+   │   └── qwen3.8-27b (Hypothesis & Validator, low reasoning_effort)
+   ▼
+Cloud Knowledge Graph (Verified, manual, and inferred dependencies)
+   │
+   ▼
+Deterministic Severity & Risk Policy Engine (ELIGIBLE_FOR_AUTO_EXECUTION | HUMAN_APPROVAL_REQUIRED | DIAGNOSTIC_ONLY | BLOCKED)
+   │
+   ▼
+Controlled Recovery Execution & Independent Verification (Dry-Run, Simulated, Gated Live + Consecutive Health Probes)
+   │
+   ▼
+Supabase Persistence, Audit Trail, Adaptive Learning & Light-Theme Command Center UI
 ```
-NormalizedTelemetry (+ KnowledgeGraph context)
-   │
-   ▼
-Agent 1: DetectorAgent        ──► Healthy? ──► Early Termination (SKIP downstream agents)
-   │ (incident detected)
-   ▼
-Deterministic SeverityPolicy
-   │
-   ▼
-Agent 2: HypothesisAgent      ──► Ranked hypotheses (uncalibrated model confidence estimates)
-   │
-   ▼
-Agent 3: ValidatorAgent       ──► Deterministic evidence-ID verification + Adaption critical audit
-   │                              (CONFIRMED | PROBABLE | INSUFFICIENT_EVIDENCE | REJECTED)
-   ▼
-Agent 4: PlannerAgent         ──► Standardized ActionId proposals (diagnostic_only if unconfirmed)
-   │
-   ▼
-Deterministic RiskPolicyEngine ─► ELIGIBLE_FOR_AUTO_EXECUTION | HUMAN_APPROVAL_REQUIRED | BLOCKED | DIAGNOSTIC_ONLY
-   │
-   ▼
-IncidentAnalysisResult + Audit Trail + Dashboard Timeline (InMemoryIncidentRepository)
-```
 
-## Project Structure
+---
 
-- `sentinel/config.py` — Environment-based configuration and thresholds
-- `sentinel/logging_utils.py` — Structured logging with secret redaction
-- `sentinel/schemas/` — Universal telemetry contract, taxonomy enums, strict agent schemas, incident/API contracts
-- `sentinel/providers/` — Live `AdaptionProvider` (`AsyncAdaption`), offline `MockIntelligenceProvider`, and Phase 3+ Adaption Labs interfaces
-- `sentinel/agents/` — `DetectorAgent`, `HypothesisAgent`, `ValidatorAgent`, `PlannerAgent`
-- `sentinel/graph/` — Lightweight dependency `KnowledgeGraph` (`RUNS_ON`, `DEPENDS_ON`, `CONNECTS_TO`, `CONSUMES_FROM`, `PRODUCES_TO`)
-- `sentinel/policy/` — Deterministic `assess_incident_severity` and `RiskPolicyEngine`
-- `sentinel/orchestration/` — Fail-closed `IncidentOrchestrator`
-- `sentinel/repositories/` — Replaceable `IncidentRepository` interface and `InMemoryIncidentRepository`
-- `sentinel/scenarios/` — 14 simulated cross-domain scenarios (11 failures + healthy + insufficient evidence + contradictory evidence)
-- `sentinel/api/` — FastAPI app and REST endpoints
-- `scripts/run_live_eval.py` — Live Adaption evaluation runner across all scenarios
-- `tests/` — Offline unit, policy, orchestrator, scenario, and API test suite
+## Local Startup Commands (Windows PowerShell)
 
-## Setup & Startup (Windows PowerShell)
-
-### 1. Activate Virtual Environment
-
+### 1. Apply Database Migrations (Supabase PostgreSQL)
+Ensure `.env` contains `ADAPTION_API_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `DATABASE_URL` (never commit `.env`).
 ```powershell
-.\.venv\Scripts\Activate.ps1
+.\.venv\Scripts\python.exe -c "from sentinel.database import DatabaseManager, apply_migrations; print(apply_migrations(DatabaseManager()))"
 ```
 
-### 2. Configure Credentials Securely (for Live Adaption Mode)
-
-Set `ADAPTION_API_KEY` in your local PowerShell session (never commit keys or put real keys in `.env.example`):
-
-```powershell
-$env:ADAPTION_API_KEY = "<your-adaption-api-key>"
-$env:SENTINEL_INFERENCE_MODE = "live"
-```
-
-### 3. Run the FastAPI Server
-
+### 2. Start Backend API + Monitoring Service
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn sentinel.api.app:app --host 127.0.0.1 --port 8000 --reload
 ```
+OpenAPI docs: `http://127.0.0.1:8000/docs`
 
-Open Swagger UI at `http://127.0.0.1:8000/docs`.
-
-### 4. Run Automated Offline Tests
-
+### 3. Start Light-Theme React Frontend
 ```powershell
-.\.venv\Scripts\python.exe -m pytest
+cd frontend
+npm run dev
 ```
+Open `http://127.0.0.1:5173`. Sign up or sign in using Supabase Auth to access all 14 dashboard pages.
 
-### 5. Run Live Adaption Multi-Agent Evaluation (Authenticated Terminal)
+---
 
-```powershell
-.\.venv\Scripts\python.exe scripts/run_live_eval.py
-```
+## Automated Tests & Live Evaluation
 
-## REST API Endpoints
+- **Backend Test Suite (58 tests):**
+  ```powershell
+  .\.venv\Scripts\python.exe -m pytest
+  ```
+- **Frontend Build & Test:**
+  ```powershell
+  cd frontend
+  npm test
+  npm run build
+  ```
+- **Live 14-Scenario Adaption Evaluation:**
+  ```powershell
+  .\.venv\Scripts\python.exe scripts/run_live_eval.py --output eval_reports/live_eval_report_optimized.json
+  ```
 
-| Method | Path | Description |
-| --- | --- | --- |
-| `GET` | `/health` | Service liveness and config status (redacts secrets) |
-| `GET` | `/api/v1/capabilities` | Incident taxonomy, standardized actions, scenarios, Adaption Labs roadmap |
-| `POST` | `/api/v1/incidents/analyze` | Analyze normalized telemetry (`mock` or `live` mode) |
-| `GET` | `/api/v1/incidents` | List stored incident analyses |
-| `GET` | `/api/v1/incidents/{incident_id}` | Retrieve full incident analysis result |
-| `GET` | `/api/v1/incidents/{incident_id}/timeline` | Retrieve chronological timeline and per-agent audit trail |
-| `POST` | `/api/v1/demo/{scenario_id}` | Execute pipeline on one of the 14 simulated scenarios |
+---
+
+## Production & Cloud Deployment
+
+- **Docker Compose:**
+  ```powershell
+  docker compose up --build -d
+  ```
+- **AWS Cross-Account Integration:** See [docs/CLIENT_INTEGRATION.md](docs/CLIENT_INTEGRATION.md) and least-privilege IAM templates in `deployment/`.

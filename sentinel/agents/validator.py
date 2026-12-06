@@ -5,7 +5,11 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from sentinel.agents.base import AgentExecutionOutcome, BaseSentinelAgent
+from sentinel.agents.base import (
+    AgentExecutionOutcome,
+    BaseSentinelAgent,
+    compact_dependency_context,
+)
 from sentinel.providers.base import IntelligenceProvider
 from sentinel.schemas.agents import (
     DetectorOutput,
@@ -136,8 +140,12 @@ Independently audit `hypothesis_output` against `evidence_index` and `determinis
 Distinguish FOUR separate questions:
 1. `incident_confirmed`: Does verified telemetry confirm an operational failure/degradation exists?
 2. `incident_classification_supported`: Does verified telemetry support `detector_summary.incident_type`?
-3. `root_cause_confirmed` & `validation_status` (`{statuses}`): Is the underlying root cause directly proven (`CONFIRMED`), strongly supported (`PROBABLE`), missing critical signals (`INSUFFICIENT_EVIDENCE`), or refuted/fabricated (`REJECTED`)?
-4. `remediation_justified`: Is a safe, reversible recovery action justified by the confirmed incident state even if the underlying cause of termination is unconfirmed? (False if evidence is fabricated, contradictory, or incident state is unknown).
+3. `root_cause_confirmed` & `validation_status` (`{statuses}`): Evaluate `hyp-1`:
+   - `CONFIRMED`: `hyp-1.root_cause_statement` is directly proven by concrete metrics + logs/events/probes in `evidence_index` (e.g., DB pool at 99% + PostgreSQL `too many connections` + failed probe; or canary error log + `BAD_DEPLOYMENT` + 500 probe), with NO contradictions, NO fabricated IDs, and NO blocking `unavailable_signals`.
+   - `PROBABLE`: Direct telemetry confirms the incident and strongly supports the immediate technical failure/bottleneck (e.g., `EC2_STATUS_CHECK_FAILED` + `504` with kernel logs unavailable, `queue_depth` + `QUEUE_AGE_ALARM`, or `CPU=96.5%`), while secondary diagnostic traces are absent.
+   - `INSUFFICIENT_EVIDENCE`: Critical signals are missing/ambiguous (`resource_status=UNKNOWN` with missing metrics/logs, or container exit code 137 without OOM/dmesg logs explaining why it exited).
+   - `REJECTED`: Fabricated evidence or direct refutation.
+4. `remediation_justified`: Is a safe, bounded, or reversible recovery action justified by the confirmed incident state even when deeper root cause is `PROBABLE` or `INSUFFICIENT_EVIDENCE`? (False if evidence is fabricated, contradictory, or incident state is unknown).
 
 Return ONLY valid JSON matching:
 {{
@@ -194,7 +202,7 @@ Rules:
             },
         }
         if dependency_context.get("edge_count", 0) > 0:
-            payload["dependency_context"] = dependency_context
+            payload["dependency_context"] = compact_dependency_context(dependency_context)
 
         outcome = await self._invoke_structured(
             instructions=instructions,

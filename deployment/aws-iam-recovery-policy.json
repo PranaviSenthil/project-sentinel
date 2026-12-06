@@ -1,0 +1,22 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SentinelAuthorizedStagingRecovery",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:RebootInstances",
+        "autoscaling:SetDesiredCapacity",
+        "ecs:UpdateService",
+        "ssm:SendCommand"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/SentinelManaged": "true",
+          "aws:ResourceTag/Environment": "staging"
+        }
+      }
+    }
+  ]
+}

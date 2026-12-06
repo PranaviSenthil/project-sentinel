@@ -56,6 +56,8 @@ class AgentAuditRecord(BaseModel):
     inference_mode: InferenceMode
     provider_name: str = Field(min_length=1)
     model_id: str = Field(min_length=1)
+    provider_request_id: Optional[str] = None
+    provider_status: Optional[str] = None
     token_usage: Optional[TokenUsageMetrics] = None
     api_call_count: int = Field(default=0, ge=0)
 
@@ -127,6 +129,9 @@ class IncidentAnalysisResult(BaseModel):
     pipeline_status: str = Field(min_length=1)
     inference_mode: InferenceMode
     simulated_telemetry: bool
+    is_controlled_test: bool = False
+    trigger_run_id: Optional[str] = None
+    test_correlation_id: Optional[str] = None
     service_id: str = Field(min_length=1)
     service_name: str = Field(min_length=1)
     resource_id: str = Field(min_length=1)
@@ -141,6 +146,7 @@ class IncidentAnalysisResult(BaseModel):
     planner_output: Optional[PlannerOutput] = None
     risk_policy: Optional[RiskPolicySummary] = None
     dependency_context: dict[str, Any] = Field(default_factory=dict)
+    evidence_snapshot: list[dict[str, Any]] = Field(default_factory=list)
     audit_records: list[AgentAuditRecord] = Field(default_factory=list)
     timeline: list[TimelineEntry] = Field(default_factory=list)
     total_api_calls: int = Field(default=0, ge=0)
@@ -182,8 +188,12 @@ class IncidentSummaryItem(BaseModel):
     validation_status: Optional[ValidationStatus] = None
     overall_risk_decision: Optional[RiskDecision] = None
     pipeline_status: str
+    lifecycle_status: Optional[str] = None
     inference_mode: InferenceMode
     simulated_telemetry: bool
+    is_controlled_test: bool = False
+    trigger_run_id: Optional[str] = None
+    test_correlation_id: Optional[str] = None
 
 
 class IncidentTimelineResponse(BaseModel):

@@ -5,7 +5,11 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 
-from sentinel.agents.base import AgentExecutionOutcome, BaseSentinelAgent
+from sentinel.agents.base import (
+    AgentExecutionOutcome,
+    BaseSentinelAgent,
+    compact_dependency_context,
+)
 from sentinel.config import ThresholdConfig
 from sentinel.providers.base import IntelligenceProvider
 from sentinel.schemas.agents import DetectorOutput
@@ -106,7 +110,8 @@ def evaluate_deterministic_detection_rules(
         if m.availability == MetricAvailability.MISSING or m.value is None:
             continue
         name_lower = m.name.lower()
-        if "cpu" in name_lower and m.value >= thresholds.cpu_high_percent:
+        unit_lower = (m.unit or "").lower()
+        if "cpu" in name_lower and unit_lower == "percent" and m.value >= thresholds.cpu_high_percent:
             triggered_ids.append(m.evidence_id)
             abnormal.append(f"High CPU metric {m.name}={m.value}{m.unit}")
             if telemetry.resource_type == ResourceType.ECS_TASK:
@@ -115,10 +120,30 @@ def evaluate_deterministic_detection_rules(
                 candidate_types.append(IncidentType.EC2_HIGH_CPU)
             else:
                 candidate_types.append(IncidentType.ECS_CPU_OVERLOAD)
-        elif "disk" in name_lower and m.value >= thresholds.disk_critical_percent:
+        elif (
+            "memory" in name_lower
+            and unit_lower == "percent"
+            and m.value >= thresholds.memory_high_percent
+        ):
+            triggered_ids.append(m.evidence_id)
+            abnormal.append(f"High memory metric {m.name}={m.value}{m.unit}")
+            candidate_types.append(
+                IncidentType.EC2_UNHEALTHY_INSTANCE
+                if telemetry.resource_type == ResourceType.EC2_INSTANCE
+                else IncidentType.UNKNOWN_INCIDENT
+            )
+        elif "disk" in name_lower and unit_lower == "percent" and m.value >= thresholds.disk_critical_percent:
             triggered_ids.append(m.evidence_id)
             abnormal.append(f"Critical disk metric {m.name}={m.value}{m.unit}")
             candidate_types.append(IncidentType.DISK_USAGE_CRITICAL)
+        elif name_lower == "http_status_code" and (m.value >= 500 or m.value == 0):
+            triggered_ids.append(m.evidence_id)
+            abnormal.append(f"HTTP endpoint failure status={int(m.value)}")
+            candidate_types.append(IncidentType.HTTP_SERVICE_UNAVAILABLE)
+        elif name_lower == "http_response_latency_ms" and m.value >= thresholds.http_latency_degraded_ms:
+            triggered_ids.append(m.evidence_id)
+            abnormal.append(f"Abnormal HTTP latency {m.value}ms >= {thresholds.http_latency_degraded_ms}ms")
+            candidate_types.append(IncidentType.HTTP_SERVICE_UNAVAILABLE)
         elif ("db_conn" in name_lower or "connection_pool" in name_lower) and (
             m.value >= thresholds.db_connection_utilization_critical_percent
         ):
@@ -301,7 +326,7 @@ Rules:
             },
         }
         if dependency_context.get("edge_count", 0) > 0:
-            payload["dependency_context"] = dependency_context
+            payload["dependency_context"] = compact_dependency_context(dependency_context)
 
         outcome = await self._invoke_structured(
             instructions=instructions,

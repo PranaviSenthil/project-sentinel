@@ -9,10 +9,22 @@ from sentinel.schemas.incident import IncidentAnalysisResult
 
 
 class IncidentRepository(ABC):
-    """Abstract repository interface (in-memory in Phase 2; PostgreSQL in later phase)."""
+    """Abstract repository interface (in-memory in tests; PostgreSQL/Supabase in runtime)."""
 
     @abstractmethod
-    async def save(self, result: IncidentAnalysisResult) -> None:
+    async def save(
+        self,
+        result: IncidentAnalysisResult,
+        *,
+        workspace_id: Optional[str] = None,
+        application_id: Optional[str] = None,
+        environment: str = "UNKNOWN",
+        lifecycle_status: str = "DETECTED",
+        dedup_key: Optional[str] = None,
+        trigger_run_id: Optional[str] = None,
+        test_correlation_id: Optional[str] = None,
+        is_controlled_test: bool = False,
+    ) -> None:
         """Persist or update an IncidentAnalysisResult."""
 
     @abstractmethod
@@ -20,5 +32,12 @@ class IncidentRepository(ABC):
         """Retrieve an incident analysis by incident_id."""
 
     @abstractmethod
-    async def list_all(self, limit: int = 100) -> list[IncidentAnalysisResult]:
+    async def list_all(
+        self,
+        limit: int = 100,
+        *,
+        workspace_id: Optional[str] = None,
+        include_simulated: bool = True,
+        include_controlled_tests: bool = True,
+    ) -> list[IncidentAnalysisResult]:
         """List stored incidents ordered newest-first."""

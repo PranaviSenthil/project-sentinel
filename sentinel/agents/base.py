@@ -32,6 +32,43 @@ def extract_json_payload(raw_text: str) -> str:
     return stripped
 
 
+def compact_dependency_context(dep_ctx: dict) -> dict:
+    """Distill graph edges and historical intelligence into a compact context for low-latency AI calls."""
+    if not dep_ctx:
+        return {}
+    out: dict = {
+        "root_id": dep_ctx.get("root_id"),
+        "node_count": dep_ctx.get("node_count", 0),
+        "edge_count": dep_ctx.get("edge_count", 0),
+    }
+    deps = dep_ctx.get("downstream_dependencies") or []
+    if deps:
+        out["downstream_dependencies"] = [
+            {k: v for k, v in {"node_id": d.get("node_id"), "status": d.get("status"), "type": d.get("node_type")}.items() if v is not None}
+            for d in deps[:6]
+        ]
+    edges = dep_ctx.get("edges") or []
+    if edges:
+        out["edges"] = [
+            f"{e.get('source_node_id') or e.get('source')}->{e.get('relationship_type') or e.get('rel')}->{e.get('target_node_id') or e.get('target')}"
+            for e in edges[:6]
+        ]
+    hi = dep_ctx.get("historical_intelligence")
+    if isinstance(hi, dict):
+        lr = hi.get("learning_records") or []
+        pr = hi.get("prior_recoveries") or []
+        si = hi.get("similar_incidents") or []
+        out["historical_intelligence"] = {
+            "similar_count": len(si),
+            "prior_recoveries_count": len(pr),
+            "recent_learnings": [
+                f"{r.get('effective_action_id')}: {str(r.get('confirmed_root_cause') or '')[:90]}"
+                for r in lr[:2]
+            ],
+        }
+    return out
+
+
 @dataclass(frozen=True)
 class AgentExecutionOutcome(Generic[OutputT]):
     """Typed agent result bundled with provider execution metadata."""
@@ -64,7 +101,7 @@ class BaseSentinelAgent(Generic[OutputT]):
         request = InferenceRequest(
             agent_name=self.agent_name,
             instructions=instructions,
-            input_payload=json.dumps(payload, default=str),
+            input_payload=json.dumps(payload, default=str, separators=(",", ":")),
             schema_name=self.output_model.__name__,
             temperature=temperature,
             max_output_tokens=max_output_tokens,
